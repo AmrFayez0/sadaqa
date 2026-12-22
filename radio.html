@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إذاعة القرآن الكريم</title>
+<style>
+  body{margin:0;background:#0b0c0e;color:#eee;font-family:system-ui,Tahoma,sans-serif}
+  main{max-width:520px;margin:auto;padding:16px 16px 140px}
+  h1{text-align:center;color:#d4af6a}
+  .tabs{display:flex;gap:8px}
+  button,input,select{font:inherit;color:inherit;background:#17191d;border:1px solid #2a2d33;border-radius:10px;padding:12px}
+  button{cursor:pointer}
+  .tabs button{flex:1}
+  .tabs button.on,#list button.on{border-color:#d4af6a;color:#d4af6a}
+  input,select{width:100%;box-sizing:border-box;margin-top:10px}
+  #list{display:grid;gap:8px;margin-top:10px}
+  #list button{text-align:right}
+  footer{position:fixed;bottom:0;left:0;right:0;background:#121418;padding:10px 16px;text-align:center}
+  audio{width:100%;max-width:520px}
+</style>
+</head>
+<body>
+<main>
+  <p><a href="index.html" style="color:#d4af6a">→ الأذكار والسبحة</a></p>
+  <h1>إذاعة القرآن الكريم</h1>
+  <div class="tabs">
+    <button id="tabRadio" class="on">الإذاعات</button>
+    <button id="tabReciter">القراء</button>
+  </div>
+  <select id="surah" hidden></select>
+  <input id="search" placeholder="ابحث بالاسم...">
+  <div id="list">جاري التحميل...</div>
+</main>
+<footer>
+  <div id="now">اختار إذاعة أو قارئ</div>
+  <audio id="player" controls></audio>
+</footer>
+
+<script>
+const API = 'https://mp3quran.net/api/v3/';
+const $ = id => document.getElementById(id);
+let radios = [], reciters = [], suwar = [], mode = 'radio', current = null;
+
+const get = path => fetch(API + path).then(r => r.json());
+
+function play(url, title) {
+  $('player').src = url;
+  $('now').textContent = title;
+  $('player').play().catch(() => $('now').textContent = title + ' (اضغط تشغيل)');
+}
+
+function playReciter(r) {
+  const id = Number($('surah').value);
+  const moshaf = r.moshaf.find(m => m.surah_list.split(',').map(Number).includes(id));
+  if (!moshaf) { $('now').textContent = 'السورة دي مش متاحة للقارئ ده'; return; }
+  const name = suwar.find(s => s.id === id).name;
+  play(moshaf.server + String(id).padStart(3, '0') + '.mp3', r.name + ' - ' + name);
+}
+
+function render() {
+  const q = $('search').value.trim();
+  const items = (mode === 'radio' ? radios : reciters).filter(x => x.name.includes(q));
+  $('list').textContent = items.length ? '' : 'مفيش نتائج';
+  for (const item of items) {
+    const b = document.createElement('button');
+    b.textContent = item.name;
+    if (current === item) b.className = 'on';
+    b.onclick = () => {
+      current = item;
+      mode === 'radio' ? play(item.url, item.name) : playReciter(item);
+      render();
+    };
+    $('list').appendChild(b);
+  }
+}
+
+function setMode(m) {
+  mode = m;
+  $('tabRadio').className = m === 'radio' ? 'on' : '';
+  $('tabReciter').className = m === 'reciter' ? 'on' : '';
+  $('surah').hidden = m !== 'reciter';
+  render();
+}
+
+$('tabRadio').onclick = () => setMode('radio');
+$('tabReciter').onclick = () => setMode('reciter');
+$('search').oninput = render;
+$('surah').onchange = () => { if (mode === 'reciter' && current && current.moshaf) playReciter(current); };
+
+Promise.all([get('radios?language=ar'), get('reciters?language=ar'), get('suwar?language=ar')])
+  .then(([a, b, c]) => {
+    radios = a.radios; reciters = b.reciters; suwar = c.suwar;
+    for (const s of suwar) $('surah').add(new Option(s.id + '. ' + s.name, s.id));
+    render();
+  })
+  .catch(() => $('list').textContent = 'تعذر التحميل، اتأكد من الإنترنت وحدّث الصفحة');
+</script>
+</body>
+</html>
